@@ -5,3 +5,15 @@ short_length_max: 90
 output_dir: "output"
 transcription_model: "whisper-1"
 clip_model: "gpt-4.1-mini"
+caption_style:
+  max_chars_per_line_ko: 12
+  max_lines: 2
+  min_duration_seconds: 1.2
+  max_duration_seconds: 3.2
+  gap_close_threshold_seconds: 0.4
+  fade_in_ms: 80
+  fade_out_ms: 100
+  highlight_color: "#FFC857"
+  base_color: "#FFFFFF"
+  outline_color: "#000000"
+  highlight_mode: "contextual"

@@ -9,8 +9,12 @@ from typing import Any
 
 import yaml
 
+from captions import generate_captions_for_approved
+from correct_transcript import correct_approved_transcript, correct_transcript
 from cut_audio import cut_approved_clips
 from find_clips import find_clip_candidates, save_clip_candidates
+from generate_background import generate_backgrounds_for_approved
+from render_video import render_approved_videos
 from transcribe import save_transcript_outputs, transcribe_audio
 
 
@@ -34,9 +38,44 @@ def parse_args() -> argparse.Namespace:
         help="Cut approved clips from output/clip_candidates.json and exit.",
     )
     parser.add_argument(
+        "--generate-backgrounds",
+        action="store_true",
+        help="Generate branded background PNGs for approved clips and exit.",
+    )
+    parser.add_argument(
+        "--correct-transcript",
+        action="store_true",
+        help="Correct output/transcript.json and write output/transcript_corrected.*.",
+    )
+    parser.add_argument(
+        "--correct-approved-transcript",
+        action="store_true",
+        help="Correct only transcript segments overlapping approved clips.",
+    )
+    parser.add_argument(
+        "--render-approved",
+        action="store_true",
+        help="Generate backgrounds, captions, and MP4s for approved clips and exit.",
+    )
+    parser.add_argument(
+        "--generate-captions",
+        action="store_true",
+        help="Generate ASS caption files for approved clips and exit.",
+    )
+    parser.add_argument(
         "--candidates-json",
         default="output/clip_candidates.json",
         help="Path to clip candidates JSON for --cut-approved.",
+    )
+    parser.add_argument(
+        "--web-dashboard",
+        action="store_true",
+        help="Start the local sermon review dashboard.",
+    )
+    parser.add_argument(
+        "--open-dashboard",
+        action="store_true",
+        help="Start the local sermon review dashboard and open it in a browser.",
     )
     return parser.parse_args()
 
@@ -78,8 +117,53 @@ def main() -> None:
     args = parse_args()
     load_local_env()
 
+    if args.web_dashboard or args.open_dashboard:
+        from web_server import main as run_web_dashboard
+
+        run_web_dashboard(open_browser=args.open_dashboard)
+        return
+
     if args.cut_approved:
         written = cut_approved_clips(Path(args.candidates_json))
+        for path in written:
+            print(f"Wrote {path}")
+        return
+
+    if args.generate_backgrounds:
+        written = generate_backgrounds_for_approved(Path(args.candidates_json))
+        for path in written:
+            print(f"Wrote {path}")
+        return
+
+    if args.correct_transcript:
+        config = load_config(Path(args.config))
+        written = correct_transcript(
+            model=str(config.get("correction_model", config.get("clip_model", "gpt-4.1-mini"))),
+        )
+        for path in written:
+            print(f"Wrote {path}")
+        return
+
+    if args.correct_approved_transcript:
+        config = load_config(Path(args.config))
+        written = correct_approved_transcript(
+            candidates_path=Path(args.candidates_json),
+            model=str(config.get("correction_model", config.get("clip_model", "gpt-4.1-mini"))),
+        )
+        for path in written:
+            print(f"Wrote {path}")
+        return
+
+    if args.generate_captions:
+        config = load_config(Path(args.config))
+        written = generate_captions_for_approved(Path(args.candidates_json), config=config)
+        for path in written:
+            print(f"Wrote {path}")
+        return
+
+    if args.render_approved:
+        config = load_config(Path(args.config))
+        written = render_approved_videos(Path(args.candidates_json), config=config)
         for path in written:
             print(f"Wrote {path}")
         return

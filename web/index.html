@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sermon Shorts Dashboard</title>
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <header class="app-header">
+      <div>
+        <p class="eyebrow">Sermon Shorts Assistant</p>
+        <h1 id="sermon-title">Dashboard</h1>
+      </div>
+      <div class="actions">
+        <button data-action="correct-approved-transcript">Correct Approved Transcript</button>
+        <button data-action="generate-captions">Generate Captions</button>
+        <button data-action="cut-approved">Cut Audio</button>
+        <button data-action="generate-backgrounds">Generate Backgrounds</button>
+        <button data-action="render-approved" class="primary">Render Approved</button>
+      </div>
+    </header>
+
+    <section class="upload-band">
+      <div>
+        <p class="eyebrow">Start Here</p>
+        <h2>Upload Sermon Audio</h2>
+        <p class="muted">Upload an MP3/M4A/WAV sermon, enter title metadata, then create transcript and Shorts candidates.</p>
+      </div>
+      <form id="upload-form" class="upload-form">
+        <input name="audio" type="file" accept="audio/*,video/*" required>
+        <input name="title" type="text" placeholder="Sermon title" required>
+        <input name="passage" type="text" placeholder="Bible passage, e.g. John 20:24-31" required>
+        <select name="language">
+          <option value="ko">Korean</option>
+          <option value="en">English</option>
+        </select>
+        <input name="clips" type="number" min="1" max="12" value="5" aria-label="Number of Shorts candidates">
+        <button type="submit" class="primary">Upload & Analyze</button>
+      </form>
+      <pre id="upload-status" class="upload-status"></pre>
+    </section>
+
+    <main class="layout">
+      <section class="panel clips-panel">
+        <div class="panel-head">
+          <h2>Shorts Candidates</h2>
+          <span id="clip-count" class="muted"></span>
+        </div>
+        <div id="clips" class="clip-list"></div>
+      </section>
+
+      <section class="panel review-panel">
+        <div class="tabs">
+          <button class="tab active" data-tab="transcript">Transcript</button>
+          <button class="tab" data-tab="captions">Captions</button>
+          <button class="tab" data-tab="preview">Preview</button>
+        </div>
+
+        <section id="tab-transcript" class="tab-panel active">
+          <div class="panel-head">
+            <h2>Transcript Review</h2>
+            <input id="transcript-search" type="search" placeholder="Search transcript">
+          </div>
+          <div id="transcript" class="transcript-list"></div>
+        </section>
+
+        <section id="tab-captions" class="tab-panel">
+          <div class="panel-head">
+            <h2>Caption & Highlight Editor</h2>
+            <span id="caption-context" class="muted">Select a clip</span>
+          </div>
+          <div id="captions" class="caption-list empty-state">Select a clip to edit captions.</div>
+        </section>
+
+        <section id="tab-preview" class="tab-panel">
+          <div class="panel-head">
+            <h2>Preview</h2>
+            <span id="preview-context" class="muted">Select a clip</span>
+          </div>
+          <div class="preview-grid">
+            <div>
+              <h3>Rendered Short</h3>
+              <video id="video-preview" controls playsinline></video>
+            </div>
+            <div>
+              <h3>Audio Clip</h3>
+              <audio id="audio-preview" controls></audio>
+              <h3>Background</h3>
+              <img id="background-preview" alt="">
+            </div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <aside id="toast" class="toast"></aside>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

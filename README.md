@@ -1,17 +1,71 @@
 # Sermon Shorts Assistant
 
-Local CLI MVP for sermon post-production.
+Local sermon post-production dashboard and CLI.
 
 Current scope:
 
 1. Take a local sermon audio file, or an existing timestamped transcript JSON.
 2. Save `output/transcript.txt` and `output/transcript.json`.
 3. Ask AI to find faithful sermon Short candidates.
-4. Save `output/clip_candidates.json` for review and later MP4 rendering.
-
-Video rendering, captions, YouTube upload, thumbnails, and web UI are intentionally out of scope for this first version.
+4. Save `output/clip_candidates.json` for review.
+5. Let a human review transcript segments, clips, captions, highlights, and renders in a local web dashboard.
+6. Render approved Shorts with generated backgrounds and burned-in captions.
 
 Audio uploads over 25 MB are automatically compressed for transcription when FFmpeg is installed.
+
+## Web Dashboard
+
+Start the local review dashboard:
+
+```bash
+./dashboard.sh
+```
+
+This starts the local server and opens the page automatically. If the browser does not open, visit:
+
+```text
+http://127.0.0.1:8765
+```
+
+Equivalent Python command:
+
+```bash
+python src/main.py --open-dashboard
+```
+
+The dashboard is a semi-automatic sermon editing control panel, not a full video editor. It edits the same files used by the CLI:
+
+```text
+output/transcript_corrected.json
+output/clip_candidates.json
+output/captions/{clip_id}.json
+output/subtitles/{clip_id}.ass
+output/shorts/{clip_id}_{slug}.mp4
+```
+
+Current dashboard features:
+
+```text
+Upload sermon audio/video to start a new project
+Review and edit transcript segments
+Approve or reject Shorts candidates
+Edit clip title, start/end time, and thumbnail caption
+Preview rendered MP4, cut audio, and background image
+Edit caption text, timing, highlight phrase, and highlight reason
+Run targeted transcript correction, caption generation, audio cutting, background generation, and rendering
+```
+
+Uploading a new sermon writes the media file into `input/`, runs transcription and clip selection, and replaces the current single-project files under `output/`.
+
+Dashboard render preserves manual caption edits. If you click `Generate Captions`, caption JSON is regenerated from the transcript and existing manual caption edits may be replaced.
+
+Planned phases:
+
+```text
+Phase 1: human-controlled review UI
+Phase 2: AI suggestions for titles, captions, highlights, summaries, thumbnails
+Phase 3: mostly automatic draft generation with human approval
+```
 
 ## Setup
 
@@ -168,6 +222,133 @@ Approved clips are written to:
 
 ```text
 output/clips/audio/
+```
+
+## Generate Backgrounds For Approved Clips
+
+After reviewing `output/clip_candidates.json`, generate one branded 1080x1920 PNG per approved clip:
+
+```bash
+python src/main.py --generate-backgrounds
+```
+
+Generated backgrounds are written to:
+
+```text
+output/backgrounds/
+```
+
+The command also updates each approved clip's `render.background_image` path.
+
+Korean text rendering uses the bundled Noto Sans CJK Korean font files in `assets/fonts/`.
+
+## Correct Transcript
+
+Before generating large burned-in captions, correct obvious transcription errors:
+
+```bash
+python src/main.py --correct-transcript
+```
+
+This reads:
+
+```text
+output/transcript.json
+```
+
+And writes:
+
+```text
+output/transcript_corrected.json
+output/transcript_corrected.txt
+```
+
+The correction step preserves each segment's `id`, `start_time`, `end_time`, `start_seconds`, and `end_seconds`. It only asks the model to correct obvious typos, Korean spacing, punctuation, Bible book names, church terms, and theological terms. Recurring terms can be added to:
+
+```text
+config/transcription_glossary.yaml
+```
+
+To correct only transcript segments used by approved Shorts, use the faster targeted command:
+
+```bash
+python src/main.py --correct-approved-transcript
+```
+
+This updates `output/transcript_corrected.json` and `output/transcript_corrected.txt` only for segments that overlap clips marked with `render.approved: true`.
+
+## Generate Captions For Approved Clips
+
+After approving clips and correcting the transcript, generate short caption chunks and styled ASS subtitles:
+
+```bash
+python src/main.py --generate-captions
+```
+
+The command prefers `output/transcript_corrected.json` when it exists, then falls back to `output/transcript.json`.
+
+Caption JSON files are written to:
+
+```text
+output/captions/
+```
+
+Styled ASS subtitle files are written to:
+
+```text
+output/subtitles/
+```
+
+Caption style rules:
+
+```text
+1-2 lines per caption
+about 10-14 Korean characters per line
+large Korean font
+white text, black outline, subtle shadow
+center-lower position around y=1220
+short fade in/out
+0 or 1 contextual highlight phrase per caption
+no automatic generic theology-word highlighting
+```
+
+Caption timing and highlight behavior are controlled in `config.yaml`:
+
+```yaml
+caption_style:
+  max_chars_per_line_ko: 12
+  max_lines: 2
+  min_duration_seconds: 1.2
+  max_duration_seconds: 3.2
+  gap_close_threshold_seconds: 0.4
+  fade_in_ms: 80
+  fade_out_ms: 100
+  highlight_color: "#FFC857"
+  base_color: "#FFFFFF"
+  outline_color: "#000000"
+  highlight_mode: "contextual"
+```
+
+`highlight_mode: "contextual"` asks the model to choose an exact `highlight_text` substring for each caption when `OPENAI_API_KEY` is available. If no strong phrase exists, `highlight_text` stays blank. Captions are normalized so short gaps are closed and the final caption stays visible until near the clip end.
+
+## Render Approved Shorts
+
+After cutting approved audio clips and generating captions, render vertical MP4s with generated branded backgrounds and burned-in ASS subtitles:
+
+```bash
+python src/main.py --render-approved
+```
+
+Rendered videos are written to:
+
+```text
+output/shorts/
+```
+
+Current render pipeline:
+
+```text
+approved MP3 + generated background PNG + short caption JSON + styled ASS subtitles = vertical MP4
 ```
 
 ## Later FFmpeg Commands
