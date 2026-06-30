@@ -1,0 +1,40 @@
+{
+  "audio_file": "input/sermon.mp3",
+  "language": "ko",
+  "duration_seconds": 180,
+  "text": "Sample transcript for testing the clip selection flow.",
+  "segments": [
+    {
+      "id": 1,
+      "start_time": "00:00:00.000",
+      "end_time": "00:00:30.000",
+      "start_seconds": 0,
+      "end_seconds": 30,
+      "text": "We often think fear is solved by becoming stronger, but Scripture shows us something deeper."
+    },
+    {
+      "id": 2,
+      "start_time": "00:00:30.000",
+      "end_time": "00:01:20.000",
+      "start_seconds": 30,
+      "end_seconds": 80,
+      "text": "Christ did not save us from far away. He took on flesh and blood, entered our weakness, and defeated death through his own death."
+    },
+    {
+      "id": 3,
+      "start_time": "00:01:20.000",
+      "end_time": "00:02:00.000",
+      "start_seconds": 80,
+      "end_seconds": 120,
+      "text": "That means Christian hope is not pretending pain is small. Christian hope is trusting that our Savior has gone into death before us and has come out alive."
+    },
+    {
+      "id": 4,
+      "start_time": "00:02:00.000",
+      "end_time": "00:03:00.000",
+      "start_seconds": 120,
+      "end_seconds": 180,
+      "text": "So when we comfort one another, we do not offer shallow optimism. We point one another to Jesus Christ, our merciful and faithful high priest."
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+church_name: "Light and Love Church"
+default_language: "ko"
+short_length_min: 45
+short_length_max: 90
+output_dir: "output"
+transcription_model: "whisper-1"
+clip_model: "gpt-4.1-mini"

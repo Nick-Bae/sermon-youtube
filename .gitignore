@@ -1,0 +1,10 @@
+.venv/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+input/*
+!input/sample_transcript.json
+output/*
+!output/.gitkeep
