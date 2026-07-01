@@ -47,6 +47,7 @@ Current dashboard features:
 
 ```text
 Upload sermon audio/video to start a new project
+Render full horizontal sermon video, thumbnail, SRT captions, and YouTube metadata
 Review and edit transcript segments
 Approve or reject Shorts candidates
 Edit clip title, start/end time, and thumbnail caption
@@ -55,9 +56,50 @@ Edit caption text, timing, highlight phrase, and highlight reason
 Run targeted transcript correction, caption generation, audio cutting, background generation, and rendering
 ```
 
+Template images are auto-discovered from common image files on disk:
+
+```text
+assets/templates/shorts/*
+assets/templates/full_sermon/*
+```
+Supported formats include PNG, JPG, JPEG, WEBP, BMP, and GIF.
+
 Uploading a new sermon writes the media file into `input/`, runs transcription and clip selection, and replaces the current single-project files under `output/`.
 
 Dashboard render preserves manual caption edits. If you click `Generate Captions`, caption JSON is regenerated from the transcript and existing manual caption edits may be replaced.
+
+## Sermon Library Update
+
+After uploading the final full sermon video or Shorts to YouTube manually, paste the final URLs in the Full Sermon tab and click `Update Sermon Library`.
+
+The dashboard saves those fields in:
+
+```text
+output/project_metadata.json
+```
+
+Required `.env` values:
+
+```text
+SERMON_LIBRARY_SPREADSHEET_ID=your-google-sheet-id
+SERMON_LIBRARY_SHEET_NAME=Sermon Library
+GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/google-service-account.json
+```
+
+`SERMON_LIBRARY_SPREADSHEET_ID` may be either the raw spreadsheet ID or the full Google Sheets URL.
+
+The Google service account must have edit access to the Sermon Library spreadsheet. The update writes only provided values:
+
+```text
+YouTube = full sermon URL
+Shorts = one clickable link per line
+Transcript = transcript URL
+Audio = audio URL, if provided
+Status = Published when YouTube or Shorts URLs exist, otherwise Processing
+Last Updated = current timestamp, only if that column exists
+```
+
+YouTube, Shorts, Transcript, and Audio URLs are written as Google Sheets `HYPERLINK` formulas when they start with `http://` or `https://`.
 
 Planned phases:
 
@@ -65,6 +107,39 @@ Planned phases:
 Phase 1: human-controlled review UI
 Phase 2: AI suggestions for titles, captions, highlights, summaries, thumbnails
 Phase 3: mostly automatic draft generation with human approval
+```
+
+## Render Full Sermon
+
+The full sermon path is separate from Shorts. It does not use clip approval or Shorts captions.
+
+```bash
+python src/main.py --render-full-sermon
+```
+
+Generated files:
+
+```text
+output/full_sermon/full_sermon.mp4
+output/full_sermon/full_sermon_title_slide.png
+output/full_sermon/full_sermon_thumbnail.png
+output/full_sermon/full_sermon.srt
+output/full_sermon/youtube_description.md
+output/full_sermon/youtube_chapters.txt
+```
+
+Full sermon settings are in `config.yaml`:
+
+```yaml
+full_sermon:
+  enabled: true
+  width: 1920
+  height: 1080
+  output_dir: "output/full_sermon"
+  burn_in_captions: false
+  generate_srt: true
+  generate_chapters: true
+  generate_thumbnail: true
 ```
 
 ## Setup

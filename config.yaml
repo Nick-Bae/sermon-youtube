@@ -17,3 +17,17 @@ caption_style:
   base_color: "#FFFFFF"
   outline_color: "#000000"
   highlight_mode: "contextual"
+shorts:
+  width: 1080
+  height: 1920
+  burn_in_captions: true
+full_sermon:
+  enabled: true
+  width: 1920
+  height: 1080
+  output_dir: "output/full_sermon"
+  background_template: "full_sermon_dark"
+  burn_in_captions: false
+  generate_srt: true
+  generate_chapters: true
+  generate_thumbnail: true

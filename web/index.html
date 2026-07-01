@@ -7,92 +7,183 @@
     <link rel="stylesheet" href="/static/styles.css">
   </head>
   <body>
-    <header class="app-header">
-      <div>
-        <p class="eyebrow">Sermon Shorts Assistant</p>
-        <h1 id="sermon-title">Dashboard</h1>
-      </div>
-      <div class="actions">
-        <button data-action="correct-approved-transcript">Correct Approved Transcript</button>
-        <button data-action="generate-captions">Generate Captions</button>
-        <button data-action="cut-approved">Cut Audio</button>
-        <button data-action="generate-backgrounds">Generate Backgrounds</button>
-        <button data-action="render-approved" class="primary">Render Approved</button>
-      </div>
-    </header>
-
-    <section class="upload-band">
-      <div>
-        <p class="eyebrow">Start Here</p>
-        <h2>Upload Sermon Audio</h2>
-        <p class="muted">Upload an MP3/M4A/WAV sermon, enter title metadata, then create transcript and Shorts candidates.</p>
-      </div>
-      <form id="upload-form" class="upload-form">
-        <input name="audio" type="file" accept="audio/*,video/*" required>
-        <input name="title" type="text" placeholder="Sermon title" required>
-        <input name="passage" type="text" placeholder="Bible passage, e.g. John 20:24-31" required>
-        <select name="language">
-          <option value="ko">Korean</option>
-          <option value="en">English</option>
-        </select>
-        <input name="clips" type="number" min="1" max="12" value="5" aria-label="Number of Shorts candidates">
-        <button type="submit" class="primary">Upload & Analyze</button>
-      </form>
-      <pre id="upload-status" class="upload-status"></pre>
-    </section>
-
-    <main class="layout">
-      <section class="panel clips-panel">
-        <div class="panel-head">
-          <h2>Shorts Candidates</h2>
-          <span id="clip-count" class="muted"></span>
+    <div id="app-shell">
+      <header class="app-header">
+        <div>
+          <p class="eyebrow">Sermon Shorts Assistant</p>
+          <h1 id="sermon-title">Dashboard</h1>
         </div>
-        <div id="clips" class="clip-list"></div>
+        <div class="actions">
+          <button data-action="correct-approved-transcript">Correct Approved Transcript</button>
+          <button data-action="generate-captions">Generate Captions</button>
+          <button data-action="cut-approved">Cut Audio</button>
+        </div>
+      </header>
+
+      <section class="upload-band">
+        <div>
+          <p class="eyebrow">Start Here</p>
+          <h2>Upload Sermon Audio</h2>
+          <p class="muted">Upload an MP3/M4A/WAV sermon, enter title metadata, then create transcript and Shorts candidates.</p>
+        </div>
+        <form id="upload-form" class="upload-form">
+          <input name="audio" type="file" accept="audio/*,video/*" required>
+          <input name="title" type="text" placeholder="Sermon title" required>
+          <input name="passage" type="text" placeholder="Bible passage, e.g. John 20:24-31" required>
+          <select name="language">
+            <option value="ko">Korean</option>
+            <option value="en">English</option>
+          </select>
+          <input name="clips" type="number" min="1" max="12" value="5" aria-label="Number of Shorts candidates">
+          <button type="submit" class="primary">Upload & Analyze</button>
+        </form>
+        <pre id="upload-status" class="upload-status"></pre>
       </section>
 
-      <section class="panel review-panel">
-        <div class="tabs">
-          <button class="tab active" data-tab="transcript">Transcript</button>
-          <button class="tab" data-tab="captions">Captions</button>
-          <button class="tab" data-tab="preview">Preview</button>
-        </div>
+      <section id="process-status" class="process-status" aria-live="polite">Ready.</section>
 
-        <section id="tab-transcript" class="tab-panel active">
+      <main class="layout">
+        <section class="panel clips-panel">
           <div class="panel-head">
-            <h2>Transcript Review</h2>
-            <input id="transcript-search" type="search" placeholder="Search transcript">
+            <h2>Shorts Candidates</h2>
+            <span id="clip-count" class="muted"></span>
           </div>
-          <div id="transcript" class="transcript-list"></div>
+          <div id="clips" class="clip-list"></div>
         </section>
 
-        <section id="tab-captions" class="tab-panel">
-          <div class="panel-head">
-            <h2>Caption & Highlight Editor</h2>
-            <span id="caption-context" class="muted">Select a clip</span>
+        <section class="panel review-panel">
+          <div class="tabs">
+            <button class="tab active" data-tab="full">Full Sermon</button>
+            <button class="tab" data-tab="shorts">Shorts</button>
+            <button class="tab" data-tab="transcript">Transcript</button>
+            <button class="tab" data-tab="captions">Captions</button>
           </div>
-          <div id="captions" class="caption-list empty-state">Select a clip to edit captions.</div>
-        </section>
 
-        <section id="tab-preview" class="tab-panel">
-          <div class="panel-head">
-            <h2>Preview</h2>
-            <span id="preview-context" class="muted">Select a clip</span>
-          </div>
-          <div class="preview-grid">
-            <div>
-              <h3>Rendered Short</h3>
-              <video id="video-preview" controls playsinline></video>
+          <section id="tab-full" class="tab-panel active">
+            <div class="tab-toolbar">
+              <div class="setting-group">
+                <div class="setting-label">Background Template</div>
+                <div id="full-background-template" class="template-picker" data-setting-scope="full_sermon"></div>
+                <p class="muted">Used for the full sermon title slide, thumbnail, and MP4.</p>
+              </div>
+              <div class="toolbar-actions">
+                <button data-action="render-full-sermon" class="primary">Render Full Sermon</button>
+              </div>
             </div>
-            <div>
-              <h3>Audio Clip</h3>
-              <audio id="audio-preview" controls></audio>
-              <h3>Background</h3>
-              <img id="background-preview" alt="">
+            <div class="tab-grid">
+              <div class="stack">
+                <section class="media-card">
+                  <h3>Full Sermon Video</h3>
+                  <video id="full-video-preview" controls playsinline></video>
+                </section>
+                <section class="media-card">
+                  <h3>Thumbnail</h3>
+                  <img id="full-thumbnail-preview" alt="">
+                </section>
+              </div>
+              <div class="stack">
+              <section class="summary-card">
+                <h3>Full Sermon Details</h3>
+                <div id="full-sermon-summary" class="detail-list"></div>
+              </section>
+              <section class="summary-card">
+                <h3>Sermon Library</h3>
+                <div class="library-form">
+                  <label>
+                    <span>Sermon Library Row</span>
+                    <input id="library-row" type="number" min="2" placeholder="Sheet row number">
+                  </label>
+                  <label>
+                    <span>Full Sermon YouTube URL</span>
+                    <input id="library-youtube-url" type="url" placeholder="https://youtube.com/watch?v=...">
+                  </label>
+                  <label>
+                    <span>Transcript URL</span>
+                    <input id="library-transcript-url" type="url" placeholder="Google Drive or published transcript URL">
+                  </label>
+                  <label>
+                    <span>Audio URL</span>
+                    <input id="library-audio-url" type="url" placeholder="Optional audio URL">
+                  </label>
+                  <label>
+                    <span>Shorts URLs</span>
+                    <textarea id="library-shorts-urls" placeholder="One Shorts URL per line"></textarea>
+                  </label>
+                  <button data-action="update-sermon-library" class="primary">Update Sermon Library</button>
+                </div>
+              </section>
+              <section class="media-card">
+                <h3>Files</h3>
+                <div id="full-sermon-files" class="file-list"></div>
+              </section>
+              </div>
             </div>
-          </div>
+          </section>
+
+          <section id="tab-shorts" class="tab-panel">
+            <div class="tab-toolbar">
+              <div class="setting-group">
+                <div class="setting-label">Background Template</div>
+                <div id="shorts-background-template" class="template-picker" data-setting-scope="shorts"></div>
+                <p class="muted">Used when generating approved clip backgrounds and Shorts renders.</p>
+              </div>
+              <div class="toolbar-actions">
+                <button data-action="generate-backgrounds">Generate Backgrounds</button>
+                <button data-action="render-approved" class="primary">Render Shorts</button>
+              </div>
+            </div>
+            <div class="tab-grid">
+              <div class="stack">
+                <section class="media-card">
+                  <h3>Rendered Short</h3>
+                  <video id="video-preview" controls playsinline></video>
+                </section>
+                <section class="media-card">
+                  <h3>Audio Clip</h3>
+                  <audio id="audio-preview" controls></audio>
+                  <h3>Background</h3>
+                  <img id="background-preview" alt="">
+                </section>
+              </div>
+              <div class="stack">
+                <section class="summary-card">
+                  <h3>Selected Clip</h3>
+                  <div id="shorts-summary" class="detail-list"></div>
+                </section>
+                <section class="media-card">
+                  <h3>Files</h3>
+                  <div id="shorts-file-list" class="file-list"></div>
+                </section>
+              </div>
+            </div>
+          </section>
+
+          <section id="tab-transcript" class="tab-panel">
+            <div class="panel-head">
+              <h2>Transcript Review</h2>
+              <input id="transcript-search" type="search" placeholder="Search transcript">
+            </div>
+            <div id="transcript" class="transcript-list"></div>
+          </section>
+
+          <section id="tab-captions" class="tab-panel">
+            <div class="panel-head">
+              <h2>Caption & Highlight Editor</h2>
+              <span id="caption-context" class="muted">Select a clip</span>
+            </div>
+            <div id="captions" class="caption-list empty-state">Select a clip to edit captions.</div>
+          </section>
         </section>
-      </section>
-    </main>
+      </main>
+    </div>
+
+    <div id="processing-modal" class="processing-modal" hidden aria-live="polite" aria-modal="true" role="dialog">
+      <div class="processing-dialog">
+        <div class="processing-spinner" aria-hidden="true"></div>
+        <div id="processing-message" class="processing-message">Working...</div>
+        <div class="muted">Please wait until the current operation finishes.</div>
+      </div>
+    </div>
 
     <aside id="toast" class="toast"></aside>
     <script src="/static/app.js"></script>

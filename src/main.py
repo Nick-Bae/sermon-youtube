@@ -14,6 +14,7 @@ from correct_transcript import correct_approved_transcript, correct_transcript
 from cut_audio import cut_approved_clips
 from find_clips import find_clip_candidates, save_clip_candidates
 from generate_background import generate_backgrounds_for_approved
+from render_full_sermon import render_full_sermon
 from render_video import render_approved_videos
 from transcribe import save_transcript_outputs, transcribe_audio
 
@@ -56,6 +57,11 @@ def parse_args() -> argparse.Namespace:
         "--render-approved",
         action="store_true",
         help="Generate backgrounds, captions, and MP4s for approved clips and exit.",
+    )
+    parser.add_argument(
+        "--render-full-sermon",
+        action="store_true",
+        help="Render full horizontal sermon video, thumbnail, SRT, and YouTube metadata.",
     )
     parser.add_argument(
         "--generate-captions",
@@ -130,7 +136,8 @@ def main() -> None:
         return
 
     if args.generate_backgrounds:
-        written = generate_backgrounds_for_approved(Path(args.candidates_json))
+        config = load_config(Path(args.config))
+        written = generate_backgrounds_for_approved(Path(args.candidates_json), config=config)
         for path in written:
             print(f"Wrote {path}")
         return
@@ -164,6 +171,13 @@ def main() -> None:
     if args.render_approved:
         config = load_config(Path(args.config))
         written = render_approved_videos(Path(args.candidates_json), config=config)
+        for path in written:
+            print(f"Wrote {path}")
+        return
+
+    if args.render_full_sermon:
+        config = load_config(Path(args.config))
+        written = render_full_sermon(config)
         for path in written:
             print(f"Wrote {path}")
         return

@@ -14,7 +14,7 @@ def render_approved_videos(
     candidates_path: Path,
     config: dict[str, Any] | None = None,
 ) -> list[Path]:
-    generate_backgrounds_for_approved(candidates_path)
+    generate_backgrounds_for_approved(candidates_path, config=config)
     generate_captions_for_approved(candidates_path, config=config)
 
     data = load_candidates(candidates_path)

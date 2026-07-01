@@ -8,6 +8,12 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+from background_templates import (
+    background_template_palette,
+    background_template_source_path,
+    load_project_settings,
+)
+
 
 CANVAS_SIZE = (1080, 1920)
 BACKGROUND_DIR = Path("output/backgrounds")
@@ -18,6 +24,7 @@ LOGO_PATH = Path("assets/images/two words in ko.png")
 
 def generate_backgrounds_for_approved(
     candidates_path: Path,
+    config: dict[str, Any] | None = None,
     output_dir: Path = BACKGROUND_DIR,
 ) -> list[Path]:
     data = load_candidates(candidates_path)
@@ -26,6 +33,8 @@ def generate_backgrounds_for_approved(
         raise RuntimeError("No approved clips found. Set render.approved to true first.")
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    settings = load_project_settings(config)
+    template_name = str(settings.get("shorts", {}).get("background_template", ""))
     written = []
     for clip in approved:
         output_path = output_dir / f"{clip['id']}.png"
@@ -33,6 +42,7 @@ def generate_backgrounds_for_approved(
             sermon=data["sermon"],
             clip=clip,
             output_path=output_path,
+            template_name=template_name,
         )
         clip.setdefault("render", {})["background_image"] = str(output_path)
         written.append(output_path)
@@ -45,16 +55,19 @@ def generate_background(
     sermon: dict[str, Any],
     clip: dict[str, Any],
     output_path: Path,
+    template_name: str | None = None,
 ) -> None:
-    image = create_base_image()
+    palette = background_template_palette("shorts", template_name)
+    template_source = background_template_source_path("shorts", template_name)
+    image = load_base_image(palette, template_source)
     draw = ImageDraw.Draw(image)
     fonts = load_fonts()
 
     church_name = str(sermon.get("church_name") or "Light and Love Church").strip()
     passage = str(sermon.get("passage") or "").strip()
     title = str(clip.get("title") or clip.get("id") or "Sermon Short").strip()
-    draw_brand_marks(image)
-    draw_logo(image)
+    draw_brand_marks(image, palette)
+    draw_logo(image, palette)
 
     title_lines = wrap_title(draw, title, fonts["display"], TITLE_MAX_WIDTH)
     title_height = line_block_height(draw, title_lines, fonts["display"], spacing=20)
@@ -64,14 +77,14 @@ def generate_background(
         lines=title_lines,
         y=title_y,
         font=fonts["display"],
-        fill=(250, 247, 238),
-        shadow_fill=(20, 31, 45),
+        fill=palette["title_fill"],
+        shadow_fill=palette["shadow_fill"],
         shadow_offset=(0, 5),
         spacing=20,
     )
 
     divider_y = title_y + title_height + 82
-    draw_centered_line(draw, y=divider_y, width=126, fill=(205, 169, 96), line_width=4)
+    draw_centered_line(draw, y=divider_y, width=126, fill=palette["divider_fill"], line_width=4)
 
     if passage:
         center_text(
@@ -79,15 +92,22 @@ def generate_background(
             text=passage,
             y=divider_y + 54,
             font=fonts["passage"],
-            fill=(218, 184, 117),
+            fill=palette["passage_fill"],
             max_width=CANVAS_SIZE[0] - SAFE_MARGIN * 2,
         )
 
-    draw_centered_line(draw, y=1572, width=210, fill=(199, 160, 83), line_width=2)
-    draw_cross(draw, x=CANVAS_SIZE[0] // 2, y=1642, fill=(198, 157, 80))
+    draw_centered_line(draw, y=1572, width=210, fill=palette["divider_fill"], line_width=2)
+    draw_cross(draw, x=CANVAS_SIZE[0] // 2, y=1642, fill=palette["cross_fill"])
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     image.save(output_path)
+
+
+def load_base_image(palette: dict[str, Any], template_source: Path | None) -> Image.Image:
+    if template_source and template_source.exists():
+        base = Image.open(template_source).convert("RGB")
+        return fit_image_cover(base, CANVAS_SIZE, palette["bottom"], opacity=88)
+    return create_base_image(palette)
 
 
 def load_candidates(path: Path) -> dict[str, Any]:
@@ -113,13 +133,13 @@ def get_approved_clips(data: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def create_base_image() -> Image.Image:
+def create_base_image(palette: dict[str, Any]) -> Image.Image:
     width, height = CANVAS_SIZE
     image = Image.new("RGB", CANVAS_SIZE)
     pixels = image.load()
-    top = (7, 25, 39)
-    mid = (43, 76, 86)
-    bottom = (235, 218, 184)
+    top = palette["top"]
+    mid = palette["mid"]
+    bottom = palette["bottom"]
     for y in range(height):
         ratio = y / (height - 1)
         if ratio < 0.62:
@@ -140,22 +160,40 @@ def create_base_image() -> Image.Image:
     return image.filter(ImageFilter.GaussianBlur(radius=0.4))
 
 
-def draw_brand_marks(image: Image.Image) -> None:
+def fit_image_cover(
+    image: Image.Image,
+    size: tuple[int, int],
+    overlay_color: tuple[int, int, int],
+    opacity: int,
+) -> Image.Image:
+    target_width, target_height = size
+    source_width, source_height = image.size
+    scale = max(target_width / source_width, target_height / source_height)
+    resized = image.resize((int(source_width * scale), int(source_height * scale)), Image.Resampling.LANCZOS)
+    left = max(0, (resized.width - target_width) // 2)
+    top = max(0, (resized.height - target_height) // 2)
+    cropped = resized.crop((left, top, left + target_width, top + target_height)).convert("RGBA")
+    overlay = Image.new("RGBA", size, (*overlay_color, opacity))
+    return Image.alpha_composite(cropped, overlay).convert("RGB")
+
+
+def draw_brand_marks(image: Image.Image, palette: dict[str, Any]) -> None:
     overlay = Image.new("RGBA", CANVAS_SIZE, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
-    draw.rounded_rectangle((96, 320, 170, 950), radius=0, fill=(235, 245, 248, 42))
-    draw.rounded_rectangle((96, 890, 540, 960), radius=36, fill=(235, 245, 248, 42))
-    draw.rounded_rectangle((870, 1210, 944, 1776), radius=0, fill=(255, 255, 255, 46))
-    draw.rounded_rectangle((870, 1710, 1240, 1782), radius=36, fill=(255, 255, 255, 46))
+    mark = palette["mark"]
+    draw.rounded_rectangle((96, 320, 170, 950), radius=0, fill=mark)
+    draw.rounded_rectangle((96, 890, 540, 960), radius=36, fill=mark)
+    draw.rounded_rectangle((870, 1210, 944, 1776), radius=0, fill=mark)
+    draw.rounded_rectangle((870, 1710, 1240, 1782), radius=36, fill=mark)
     image.alpha_composite(overlay) if image.mode == "RGBA" else image.paste(Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB"))
 
 
-def draw_logo(image: Image.Image) -> None:
+def draw_logo(image: Image.Image, palette: dict[str, Any]) -> None:
     if not LOGO_PATH.exists():
         return
     logo = Image.open(LOGO_PATH).convert("RGBA")
     logo = trim_near_white(logo)
-    logo = recolor_logo(logo, fill=(245, 247, 250), accent=(205, 169, 96))
+    logo = recolor_logo(logo, fill=palette["logo_fill"], accent=palette["logo_accent"])
     target_width = 560
     scale = target_width / logo.width
     logo = logo.resize((target_width, int(logo.height * scale)), Image.Resampling.LANCZOS)

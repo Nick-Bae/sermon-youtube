@@ -16,9 +16,17 @@ from urllib.parse import parse_qs, unquote, urlparse
 import yaml
 from dotenv import load_dotenv
 
+from background_templates import (
+    background_template_options,
+    load_project_settings,
+    update_project_setting,
+)
 from captions import load_caption_style, write_ass_captions
 from generate_background import generate_backgrounds_for_approved
+from render_full_sermon import OUTPUT_DIR as FULL_SERMON_DIR
+from render_full_sermon import render_full_sermon
 from render_video import load_candidates, render_clip
+from sermon_library import update_sermon_library_row
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +35,8 @@ OUTPUT_DIR = ROOT / "output"
 CANDIDATES_PATH = OUTPUT_DIR / "clip_candidates.json"
 TRANSCRIPT_PATH = OUTPUT_DIR / "transcript_corrected.json"
 RAW_TRANSCRIPT_PATH = OUTPUT_DIR / "transcript.json"
+PROJECT_SETTINGS_PATH = OUTPUT_DIR / "project_settings.json"
+PROJECT_METADATA_PATH = OUTPUT_DIR / "project_metadata.json"
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -50,10 +60,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 query = parse_qs(parsed.query)
                 clip_id = str(query.get("clip_id", [""])[0])
                 self.send_json(load_captions(clip_id))
+            elif path == "/api/settings":
+                self.send_json(
+                    {
+                        "settings": load_project_settings(load_config()),
+                        "template_options": {
+                            "shorts": background_template_options("shorts"),
+                            "full_sermon": background_template_options("full_sermon"),
+                        },
+                    }
+                )
             else:
                 self.send_error(HTTPStatus.NOT_FOUND, "Not found")
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except Exception as exc:
-            self.send_json({"ok": False, "error": str(exc)}, status=500)
+            self.safe_send_json({"ok": False, "error": str(exc)}, status=500)
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
@@ -70,14 +92,20 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 result = update_clip(payload)
             elif path == "/api/caption":
                 result = update_caption(payload)
+            elif path == "/api/settings":
+                result = update_settings(payload)
+            elif path == "/api/project-metadata":
+                result = update_project_metadata(payload)
             elif path == "/api/action":
                 result = run_action(payload)
             else:
                 self.send_error(HTTPStatus.NOT_FOUND, "Not found")
                 return
-            self.send_json(result)
+            self.safe_send_json(result)
+        except (BrokenPipeError, ConnectionResetError):
+            return
         except Exception as exc:
-            self.send_json({"ok": False, "error": str(exc)}, status=500)
+            self.safe_send_json({"ok": False, "error": str(exc)}, status=500)
 
     def read_json(self) -> dict[str, Any]:
         length = int(self.headers.get("content-length", "0"))
@@ -97,6 +125,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def safe_send_json(self, data: Any, status: int = 200) -> None:
+        try:
+            self.send_json(data, status=status)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+
     def send_file(self, path: Path) -> None:
         resolved = path.resolve()
         if not str(resolved).startswith(str(WEB_DIR.resolve())) or not resolved.exists():
@@ -108,7 +142,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
     def send_media(self, relative: str) -> None:
         requested = (ROOT / unquote(relative)).resolve()
@@ -129,7 +166,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
     def log_message(self, format: str, *args: Any) -> None:
         return
@@ -154,6 +194,13 @@ def build_state() -> dict[str, Any]:
             "path": str(active_transcript_path().relative_to(ROOT)),
             "segment_count": len(transcript.get("segments", [])),
         },
+        "full_sermon": build_full_sermon_media(),
+        "project_metadata": load_project_metadata(candidates.get("sermon", {})),
+        "settings": load_project_settings(load_config()),
+        "template_options": {
+            "shorts": background_template_options("shorts"),
+            "full_sermon": background_template_options("full_sermon"),
+        },
     }
 
 
@@ -165,8 +212,35 @@ def build_clip_media(clip: dict[str, Any]) -> dict[str, str]:
         if value:
             path = (ROOT / value).resolve()
             if path.exists():
-                media[key] = "/media/" + str(path.relative_to(ROOT))
+                media[key] = media_url(path)
     return media
+
+
+def build_full_sermon_media() -> dict[str, str]:
+    media = {}
+    files = {
+        "video": FULL_SERMON_DIR / "full_sermon.mp4",
+        "thumbnail": FULL_SERMON_DIR / "full_sermon_thumbnail.png",
+        "title_slide": FULL_SERMON_DIR / "full_sermon_title_slide.png",
+        "srt": FULL_SERMON_DIR / "full_sermon.srt",
+        "description": FULL_SERMON_DIR / "youtube_description.md",
+        "chapters": FULL_SERMON_DIR / "youtube_chapters.txt",
+    }
+    for key, path in files.items():
+        resolved = path.resolve()
+        if resolved.exists():
+            media[key] = media_url(resolved)
+    return media
+
+
+def media_url(path: Path) -> str:
+    resolved = path.resolve()
+    rel = str(resolved.relative_to(ROOT)).replace(os.sep, "/")
+    try:
+        stamp = int(resolved.stat().st_mtime_ns)
+    except FileNotFoundError:
+        stamp = 0
+    return f"/media/{rel}?v={stamp}"
 
 
 def caption_count(clip_id: str) -> int:
@@ -287,6 +361,32 @@ def run_action(payload: dict[str, Any]) -> dict[str, Any]:
     action = str(payload.get("action", ""))
     if action == "render-approved":
         return render_existing_approved()
+    if action == "render-full-sermon":
+        written = render_full_sermon(
+            load_config(),
+            template_name=str(payload.get("background_template", "")).strip() or None,
+        )
+        return {
+            "ok": True,
+            "returncode": 0,
+            "stdout": "\n".join(f"Wrote {path}" for path in written),
+            "stderr": "",
+        }
+    if action == "update-sermon-library":
+        metadata_payload = payload.get("metadata", {})
+        if not isinstance(metadata_payload, dict):
+            raise ValueError("metadata must be an object.")
+        metadata = save_project_metadata(metadata_payload)
+        result = update_sermon_library_row(metadata)
+        return {
+            "ok": True,
+            "returncode": 0,
+            "stdout": result.message(),
+            "stderr": "",
+            "updated": result.updated,
+            "skipped": result.skipped,
+            "row": result.row,
+        }
 
     commands = {
         "correct-approved-transcript": [".venv/bin/python", "src/main.py", "--correct-approved-transcript"],
@@ -315,7 +415,7 @@ def regenerate_subtitle_file(clip_id: str, captions: list[dict[str, str]]) -> No
 
 
 def render_existing_approved() -> dict[str, Any]:
-    generate_backgrounds_for_approved(CANDIDATES_PATH)
+    generate_backgrounds_for_approved(CANDIDATES_PATH, config=load_config())
     candidates = load_candidates(CANDIDATES_PATH)
     approved = [
         clip for clip in candidates.get("clips", [])
@@ -349,6 +449,72 @@ def load_config() -> dict[str, Any]:
     return data
 
 
+def update_settings(payload: dict[str, Any]) -> dict[str, Any]:
+    scope = str(payload.get("scope", "")).strip()
+    background_template = str(payload.get("background_template", "")).strip()
+    if scope not in {"shorts", "full_sermon"}:
+        raise ValueError("Unknown settings scope.")
+    if not background_template:
+        raise ValueError("Missing background template.")
+    settings = update_project_setting(scope, "background_template", background_template, config=load_config())
+    return {"ok": True, "settings": settings}
+
+
+def update_project_metadata(payload: dict[str, Any]) -> dict[str, Any]:
+    metadata = save_project_metadata(payload)
+    return {"ok": True, "project_metadata": metadata}
+
+
+def load_project_metadata(sermon: dict[str, Any] | None = None) -> dict[str, Any]:
+    defaults = default_project_metadata(sermon or {})
+    if not PROJECT_METADATA_PATH.exists():
+        save_json(defaults, PROJECT_METADATA_PATH)
+        return defaults
+    data = load_json(PROJECT_METADATA_PATH)
+    merged = {**defaults, **data}
+    return normalize_project_metadata(merged)
+
+
+def save_project_metadata(payload: dict[str, Any]) -> dict[str, Any]:
+    current = load_project_metadata()
+    next_value = normalize_project_metadata({**current, **payload})
+    save_json(next_value, PROJECT_METADATA_PATH)
+    return next_value
+
+
+def default_project_metadata(sermon: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "sermon_library_row": "",
+        "sermon_doc_url": str(sermon.get("sermon_doc_url") or sermon.get("doc_url") or ""),
+        "title": str(sermon.get("title") or ""),
+        "passage": str(sermon.get("passage") or ""),
+        "audio_url": "",
+        "transcript_url": "",
+        "youtube_url": "",
+        "shorts_urls": [],
+    }
+
+
+def normalize_project_metadata(value: dict[str, Any]) -> dict[str, Any]:
+    shorts_urls = value.get("shorts_urls", [])
+    if isinstance(shorts_urls, str):
+        shorts_urls = [line.strip() for line in shorts_urls.replace(",", "\n").splitlines() if line.strip()]
+    elif isinstance(shorts_urls, list):
+        shorts_urls = [str(item).strip() for item in shorts_urls if str(item).strip()]
+    else:
+        shorts_urls = []
+    return {
+        "sermon_library_row": str(value.get("sermon_library_row", "")).strip(),
+        "sermon_doc_url": str(value.get("sermon_doc_url", "")).strip(),
+        "title": str(value.get("title", "")).strip(),
+        "passage": str(value.get("passage", "")).strip(),
+        "audio_url": str(value.get("audio_url", "")).strip(),
+        "transcript_url": str(value.get("transcript_url", "")).strip(),
+        "youtube_url": str(value.get("youtube_url", "")).strip(),
+        "shorts_urls": shorts_urls,
+    }
+
+
 def load_json(path: Path) -> dict[str, Any]:
     if not path.exists():
         raise FileNotFoundError(f"Missing file: {path.relative_to(ROOT)}")
@@ -359,6 +525,7 @@ def load_json(path: Path) -> dict[str, Any]:
 
 
 def save_json(data: dict[str, Any], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -453,10 +620,12 @@ def clear_project_outputs() -> None:
         OUTPUT_DIR / "transcript_corrected.json",
         OUTPUT_DIR / "transcript_corrected.txt",
         OUTPUT_DIR / "clip_candidates.json",
+        PROJECT_SETTINGS_PATH,
+        PROJECT_METADATA_PATH,
     ]:
         if path.exists():
             path.unlink()
-    for folder in ["captions", "subtitles", "backgrounds", "clips/audio", "shorts"]:
+    for folder in ["captions", "subtitles", "backgrounds", "clips/audio", "shorts", "full_sermon"]:
         target = OUTPUT_DIR / folder
         if not target.exists():
             continue

@@ -2,6 +2,12 @@
 .env
 .env.*
 !.env.example
+sermon-automation-501120-88fbc46b002e.json
+*service-account*.json
+*google-credentials*.json
+*google_application_credentials*.json
+credentials/
+secrets/
 __pycache__/
 *.py[cod]
 input/*
