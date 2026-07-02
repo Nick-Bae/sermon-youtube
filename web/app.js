@@ -337,20 +337,68 @@ function renderCaptions(captions) {
           <input data-field="end_time" value="${escapeAttr(caption.end_time || "")}">
         </div>
         <textarea data-field="text">${escapeHtml(caption.text || "")}</textarea>
-        <input data-field="highlight_text" value="${escapeAttr(caption.highlight_text || "")}" placeholder="Highlight exact phrase">
+        <div class="highlight-editor">
+          <input data-field="highlight_text" value="${escapeAttr(caption.highlight_text || "")}" placeholder="Highlight exact phrase">
+          <div class="highlight-actions">
+            <button type="button" data-highlight-action="use-selection">Use Selection</button>
+            <button type="button" data-highlight-action="clear">Clear</button>
+          </div>
+        </div>
         <input data-field="highlight_reason" value="${escapeAttr(caption.highlight_reason || "")}" placeholder="Highlight reason">
+        <div class="field-hint">Select a phrase in the caption text, then click Use Selection.</div>
+        <div class="field-warning" data-highlight-warning hidden></div>
         <div class="highlight-preview">${highlightPreview(caption.text || "", caption.highlight_text || "")}</div>
-        <div><button>Save Caption</button></div>
+        <div><button type="button" data-save-caption>Save Caption</button></div>
       </div>
     `;
-    row.querySelector("button").addEventListener("click", async () => {
+    const textArea = row.querySelector('[data-field="text"]');
+    const highlightInput = row.querySelector('[data-field="highlight_text"]');
+    const preview = row.querySelector(".highlight-preview");
+    const warning = row.querySelector("[data-highlight-warning]");
+    const updateHighlightPreview = () => {
+      const text = textArea.value;
+      const highlight = highlightInput.value.trim();
+      const invalid = Boolean(highlight && !text.includes(highlight));
+      preview.innerHTML = highlightPreview(text, highlight);
+      highlightInput.classList.toggle("invalid", invalid);
+      warning.hidden = !invalid;
+      warning.textContent = invalid ? "Highlight must match an exact phrase in this caption." : "";
+    };
+    textArea.addEventListener("input", updateHighlightPreview);
+    highlightInput.addEventListener("input", updateHighlightPreview);
+    row.querySelector('[data-highlight-action="use-selection"]').addEventListener("click", () => {
+      const selected = textArea.value.slice(textArea.selectionStart, textArea.selectionEnd).trim();
+      if (!selected) {
+        toast("Select a phrase in the caption text first.");
+        textArea.focus();
+        return;
+      }
+      highlightInput.value = selected;
+      updateHighlightPreview();
+      highlightInput.focus();
+    });
+    row.querySelector('[data-highlight-action="clear"]').addEventListener("click", () => {
+      highlightInput.value = "";
+      updateHighlightPreview();
+      highlightInput.focus();
+    });
+    row.querySelector("[data-save-caption]").addEventListener("click", async () => {
+      const highlight = highlightInput.value.trim();
+      if (highlight && !textArea.value.includes(highlight)) {
+        updateHighlightPreview();
+        toast("Highlight must match an exact phrase in the caption text.");
+        return;
+      }
       const payload = { clip_id: state.selectedClipId, index };
       row.querySelectorAll("[data-field]").forEach((input) => {
-        payload[input.dataset.field] = input.value;
+        payload[input.dataset.field] = input.dataset.field === "highlight_text"
+          ? input.value.trim()
+          : input.value;
       });
       await request("/api/caption", { method: "POST", body: JSON.stringify(payload) });
-      toast(`Caption #${index + 1} saved. Regenerate captions or render to apply ASS changes.`);
+      toast(`Caption #${index + 1} saved. Render Shorts to apply the updated highlight.`);
     });
+    updateHighlightPreview();
     root.appendChild(row);
   });
 }

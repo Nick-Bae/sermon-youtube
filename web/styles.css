@@ -68,6 +68,11 @@ textarea {
   padding: 9px 10px;
 }
 
+input.invalid,
+textarea.invalid {
+  border-color: var(--danger);
+}
+
 input[type="file"] {
   cursor: pointer;
 }
@@ -333,6 +338,36 @@ h3 {
   gap: 8px;
 }
 
+.highlight-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.highlight-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.highlight-actions button {
+  white-space: nowrap;
+}
+
+.field-hint,
+.field-warning {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.field-hint {
+  color: var(--muted);
+}
+
+.field-warning {
+  color: var(--danger);
+}
+
 .tab-toolbar {
   display: flex;
   align-items: flex-end;
@@ -556,6 +591,20 @@ h3 {
 .media-card audio {
   width: 100%;
   max-width: 100%;
+}
+
+.shorts-preview-card video,
+.shorts-preview-card img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: min(58vh, 560px);
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.shorts-preview-card img {
+  max-height: min(42vh, 420px);
 }
 
 video,

@@ -352,6 +352,11 @@ def update_caption(payload: dict[str, Any]) -> dict[str, Any]:
     for field in ("start_time", "end_time", "text", "highlight_text", "highlight_reason"):
         if field in payload:
             caption[field] = str(payload[field])
+    text = str(caption.get("text", ""))
+    highlight = str(caption.get("highlight_text", "")).strip()
+    caption["highlight_text"] = highlight
+    if highlight and highlight not in text:
+        raise ValueError("highlight_text must be an exact substring of caption text.")
     path.write_text(json.dumps(captions, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     regenerate_subtitle_file(clip_id, captions)
     return {"ok": True}
