@@ -21,7 +21,8 @@ from background_templates import (
     load_project_settings,
     update_project_setting,
 )
-from captions import load_caption_style, write_ass_captions
+from captions import generate_captions_for_approved, load_caption_style, write_ass_captions
+from cut_audio import cut_approved_clips
 from generate_background import generate_backgrounds_for_approved
 from render_full_sermon import OUTPUT_DIR as FULL_SERMON_DIR
 from render_full_sermon import render_full_sermon
@@ -420,7 +421,7 @@ def regenerate_subtitle_file(clip_id: str, captions: list[dict[str, str]]) -> No
 
 
 def render_existing_approved() -> dict[str, Any]:
-    generate_backgrounds_for_approved(CANDIDATES_PATH, config=load_config())
+    config = load_config()
     candidates = load_candidates(CANDIDATES_PATH)
     approved = [
         clip for clip in candidates.get("clips", [])
@@ -428,18 +429,41 @@ def render_existing_approved() -> dict[str, Any]:
     ]
     if not approved:
         raise RuntimeError("No approved clips found.")
+
+    messages = []
+    missing_audio = []
+    for clip in approved:
+        output_audio = str(clip.get("render", {}).get("output_audio", "")).strip()
+        if not output_audio or not Path(output_audio).exists():
+            missing_audio.append(output_audio or f"output/clips/audio/{clip.get('id', 'clip')}.mp3")
+    if missing_audio:
+        written_audio = cut_approved_clips(CANDIDATES_PATH)
+        messages.extend(f"Wrote {path}" for path in written_audio)
+
+    written_captions = generate_captions_for_approved(CANDIDATES_PATH, config=config, overwrite=False)
+    messages.extend(f"Wrote {path}" for path in written_captions)
+
+    written_backgrounds = generate_backgrounds_for_approved(CANDIDATES_PATH, config=config)
+    messages.extend(f"Wrote {path}" for path in written_backgrounds)
+
+    candidates = load_candidates(CANDIDATES_PATH)
+    approved = [
+        clip for clip in candidates.get("clips", [])
+        if clip.get("render", {}).get("approved") is True
+    ]
     ffmpeg_path = shutil.which("ffmpeg")
     if not ffmpeg_path:
         raise RuntimeError("FFmpeg is required to render approved videos.")
 
     written = []
     for clip in approved:
-        output_path = render_clip(ffmpeg_path, clip)
+        output_path = render_clip(ffmpeg_path, clip, config=config)
         written.append(str(output_path))
+    messages.extend(f"Wrote {path}" for path in written)
     return {
         "ok": True,
         "returncode": 0,
-        "stdout": "\n".join(f"Wrote {path}" for path in written),
+        "stdout": "\n".join(messages),
         "stderr": "",
     }
 

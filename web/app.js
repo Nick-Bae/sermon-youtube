@@ -63,10 +63,12 @@ async function boot() {
   setProcessStatus("Ready.");
   startProcessingWatchdog();
   bindGlobalEvents();
+  updateDashboardHeight();
   await loadState();
   if (state.hasProject) {
     await loadTranscript();
   }
+  updateDashboardHeight();
 }
 
 function bindGlobalEvents() {
@@ -81,12 +83,24 @@ function bindGlobalEvents() {
   });
 
   $("#transcript-search").addEventListener("input", renderTranscript);
+  window.addEventListener("resize", updateDashboardHeight);
   window.addEventListener("pageshow", () => setProcessingLocked(false));
   window.addEventListener("focus", () => {
     if (pendingRequests === 0) {
       setProcessingLocked(false);
     }
   });
+}
+
+function updateDashboardHeight() {
+  const header = $(".app-header");
+  const upload = $(".upload-band");
+  const status = $("#process-status");
+  const topHeight = [header, upload, status].reduce(
+    (total, element) => total + (element ? element.getBoundingClientRect().height : 0),
+    0,
+  );
+  document.documentElement.style.setProperty("--dashboard-top-height", `${Math.ceil(topHeight)}px`);
 }
 
 function setProcessStatus(message, kind = "idle") {
@@ -96,6 +110,7 @@ function setProcessStatus(message, kind = "idle") {
   }
   element.textContent = message;
   element.dataset.state = kind;
+  updateDashboardHeight();
 }
 
 function setProcessingLocked(locked, message = "") {

@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from captions import generate_captions_for_approved
+from captions import generate_captions_for_approved, load_caption_style, write_ass_captions
 from generate_background import generate_backgrounds_for_approved
 
 
@@ -31,7 +31,7 @@ def render_approved_videos(
 
     written = []
     for clip in approved:
-        output_path = render_clip(ffmpeg_path, clip)
+        output_path = render_clip(ffmpeg_path, clip, config=config)
         written.append(output_path)
     return written
 
@@ -45,7 +45,7 @@ def load_candidates(path: Path) -> dict[str, Any]:
     return data
 
 
-def render_clip(ffmpeg_path: str, clip: dict[str, Any]) -> Path:
+def render_clip(ffmpeg_path: str, clip: dict[str, Any], config: dict[str, Any] | None = None) -> Path:
     render = clip.get("render", {})
     background_image = Path(render.get("background_image") or f"output/backgrounds/{clip['id']}.png")
     output_audio = Path(render["output_audio"])
@@ -57,7 +57,13 @@ def render_clip(ffmpeg_path: str, clip: dict[str, Any]) -> Path:
     if not output_audio.exists():
         raise FileNotFoundError(f"Approved audio clip does not exist: {output_audio}")
     if not subtitles.exists():
-        raise FileNotFoundError(f"Subtitle file does not exist: {subtitles}")
+        captions_path = Path(render.get("captions") or f"output/captions/{clip['id']}.json")
+        if not captions_path.exists():
+            raise FileNotFoundError(f"Subtitle file does not exist: {subtitles}")
+        captions = json.loads(captions_path.read_text(encoding="utf-8"))
+        if not isinstance(captions, list):
+            raise ValueError(f"Caption file must contain a list: {captions_path}")
+        write_ass_captions(captions, subtitles, load_caption_style(config or {}))
 
     output_video.parent.mkdir(parents=True, exist_ok=True)
     video_filter = (

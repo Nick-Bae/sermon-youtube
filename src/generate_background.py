@@ -66,8 +66,9 @@ def generate_background(
     church_name = str(sermon.get("church_name") or "Light and Love Church").strip()
     passage = str(sermon.get("passage") or "").strip()
     title = str(clip.get("title") or clip.get("id") or "Sermon Short").strip()
-    draw_brand_marks(image, palette)
-    draw_logo(image, palette)
+    if not template_source:
+        draw_brand_marks(image, palette)
+        draw_logo(image, palette)
 
     title_lines = wrap_title(draw, title, fonts["display"], TITLE_MAX_WIDTH)
     title_height = line_block_height(draw, title_lines, fonts["display"], spacing=20)
@@ -106,7 +107,7 @@ def generate_background(
 def load_base_image(palette: dict[str, Any], template_source: Path | None) -> Image.Image:
     if template_source and template_source.exists():
         base = Image.open(template_source).convert("RGB")
-        return fit_image_cover(base, CANVAS_SIZE, palette["bottom"], opacity=88)
+        return fit_image_cover(base, CANVAS_SIZE, palette["bottom"], opacity=0)
     return create_base_image(palette)
 
 

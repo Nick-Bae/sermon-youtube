@@ -51,6 +51,7 @@ def generate_captions_for_approved(
     captions_dir: Path = CAPTIONS_DIR,
     subtitles_dir: Path = SUBTITLES_DIR,
     config: dict[str, Any] | None = None,
+    overwrite: bool = True,
 ) -> list[Path]:
     candidates = load_json(candidates_path)
     transcript = load_json(transcript_path or preferred_transcript_path())
@@ -67,10 +68,23 @@ def generate_captions_for_approved(
 
     written = []
     for clip in approved:
-        captions = build_clip_captions(clip, transcript.get("segments", []), style)
-        captions = add_contextual_highlights(captions, style)
         captions_path = captions_dir / f"{clip['id']}.json"
         subtitles_path = subtitles_dir / f"{clip['id']}.ass"
+        render = clip.setdefault("render", {})
+
+        if not overwrite and captions_path.exists():
+            captions = json.loads(captions_path.read_text(encoding="utf-8"))
+            if not isinstance(captions, list):
+                raise ValueError(f"Caption file must contain a list: {captions_path}")
+            if not subtitles_path.exists():
+                write_ass_captions(captions, subtitles_path, style)
+                written.append(subtitles_path)
+            render["captions"] = str(captions_path)
+            render["subtitles"] = str(subtitles_path)
+            continue
+
+        captions = build_clip_captions(clip, transcript.get("segments", []), style)
+        captions = add_contextual_highlights(captions, style)
 
         captions_path.write_text(
             json.dumps(captions, ensure_ascii=False, indent=2) + "\n",
@@ -78,7 +92,6 @@ def generate_captions_for_approved(
         )
         write_ass_captions(captions, subtitles_path, style)
 
-        render = clip.setdefault("render", {})
         render["captions"] = str(captions_path)
         render["subtitles"] = str(subtitles_path)
         written.extend([captions_path, subtitles_path])

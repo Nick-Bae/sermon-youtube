@@ -16,9 +16,6 @@ from background_templates import (
 )
 from generate_background import (
     LOGO_PATH,
-    center_text,
-    draw_centered_line,
-    draw_text_block_centered_with_shadow,
     find_font_path,
     line_block_height,
     recolor_logo,
@@ -149,8 +146,9 @@ def generate_full_sermon_image(
     draw = ImageDraw.Draw(image)
     fonts = load_full_fonts(size)
 
-    draw_full_brand_marks(image, size, palette)
-    draw_full_logo(image, size, palette)
+    if not template_source:
+        draw_full_brand_marks(image, size, palette)
+        draw_full_logo(image, size, palette)
 
     title = str(sermon.get("title") or "Sunday Worship Sermon").strip()
     passage = str(sermon.get("passage") or "").strip()
@@ -161,10 +159,11 @@ def generate_full_sermon_image(
     title_height = line_block_height(draw, title_lines, fonts["title"], spacing=18)
     title_y = int(size[1] * 0.36) - title_height // 2
 
-    draw_text_block_centered_with_shadow(
+    draw_full_text_block_centered_with_shadow(
         draw,
         title_lines,
         title_y,
+        size[0],
         fonts["title"],
         fill=palette["title_fill"],
         shadow_fill=palette["shadow_fill"],
@@ -173,29 +172,32 @@ def generate_full_sermon_image(
     )
 
     divider_y = title_y + title_height + int(size[1] * 0.075)
-    draw_centered_line(draw, divider_y, int(size[0] * 0.1), palette["divider_fill"], line_width=3)
+    draw_full_centered_line(draw, divider_y, int(size[0] * 0.1), size[0], palette["divider_fill"], line_width=3)
     if passage:
-        center_text(
+        draw_full_center_text(
             draw,
             passage,
             divider_y + int(size[1] * 0.05),
+            size[0],
             fonts["passage"],
             fill=palette["passage_fill"],
             max_width=max_width,
         )
     if subtitle:
-        center_text(
+        draw_full_center_text(
             draw,
             subtitle,
             int(size[1] * 0.79),
+            size[0],
             fonts["subtitle"],
             fill=palette["footer_fill"],
             max_width=max_width,
         )
-    center_text(
+    draw_full_center_text(
         draw,
         church_name,
         int(size[1] * 0.88),
+        size[0],
         fonts["church"],
         fill=palette["footer_fill"],
         max_width=max_width,
@@ -203,6 +205,72 @@ def generate_full_sermon_image(
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     image.save(output_path)
+
+
+def draw_full_center_text(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    y: int,
+    canvas_width: int,
+    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
+    fill: tuple[int, int, int],
+    max_width: int,
+) -> None:
+    lines = wrap_title(draw, text, font, max_width)
+    draw_full_text_block_centered(draw, lines, y, canvas_width, font, fill, spacing=12)
+
+
+def draw_full_text_block_centered(
+    draw: ImageDraw.ImageDraw,
+    lines: list[str],
+    y: int,
+    canvas_width: int,
+    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
+    fill: tuple[int, int, int],
+    spacing: int,
+) -> None:
+    current_y = y
+    for line in lines:
+        bbox = draw.textbbox((0, 0), line, font=font)
+        line_width = bbox[2] - bbox[0]
+        line_height = bbox[3] - bbox[1]
+        x = (canvas_width - line_width) // 2
+        draw.text((x, current_y), line, font=font, fill=fill)
+        current_y += line_height + spacing
+
+
+def draw_full_text_block_centered_with_shadow(
+    draw: ImageDraw.ImageDraw,
+    lines: list[str],
+    y: int,
+    canvas_width: int,
+    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
+    fill: tuple[int, int, int],
+    shadow_fill: tuple[int, int, int],
+    shadow_offset: tuple[int, int],
+    spacing: int,
+) -> None:
+    current_y = y
+    for line in lines:
+        bbox = draw.textbbox((0, 0), line, font=font)
+        line_width = bbox[2] - bbox[0]
+        line_height = bbox[3] - bbox[1]
+        x = (canvas_width - line_width) // 2
+        draw.text((x + shadow_offset[0], current_y + shadow_offset[1]), line, font=font, fill=shadow_fill)
+        draw.text((x, current_y), line, font=font, fill=fill)
+        current_y += line_height + spacing
+
+
+def draw_full_centered_line(
+    draw: ImageDraw.ImageDraw,
+    y: int,
+    width: int,
+    canvas_width: int,
+    fill: tuple[int, int, int],
+    line_width: int = 3,
+) -> None:
+    x1 = (canvas_width - width) // 2
+    draw.line((x1, y, x1 + width, y), fill=fill, width=line_width)
 
 
 def create_full_base(size: tuple[int, int], palette: dict[str, Any]) -> Image.Image:
@@ -216,11 +284,7 @@ def load_full_base(
 ) -> Image.Image:
     if template_source and template_source.exists():
         base = Image.open(template_source).convert("RGB")
-        base = fit_image_cover(base, size)
-        overlay = Image.new("RGBA", size, (*palette["bottom"], 92))
-        result = base.convert("RGBA")
-        result = Image.alpha_composite(result, overlay)
-        return result.convert("RGB")
+        return fit_image_cover(base, size)
     return create_full_base_image(size, palette)
 
 
